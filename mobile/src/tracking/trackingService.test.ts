@@ -136,9 +136,67 @@ describe('start / ingest / stop', () => {
   });
 });
 
+describe('pause', () => {
+  it('stops OS tracking, keeps the points, and can be resumed into the same session', async () => {
+    const s = await service.start('cycling', 'background');
+    await service.ingest([fix(0), fix(1)]);
+    const paused = await service.pause();
+    expect(paused.status).toBe('interrupted');
+    expect(platform.running).toBe(false);
+    expect(await service.ingest([fix(2)])).toBe(0); // nothing is recorded while paused
+    await service.resume('background');
+    expect(await service.ingest([fix(40)])).toBe(1);
+    expect((await service.getPoints(s.id)).map((p) => p.timestamp)).toEqual([T, T + 1000, T + 40_000]);
+  });
+
+  it('cannot pause when nothing is active or when already paused', async () => {
+    await expect(service.pause()).rejects.toMatchObject({ code: 'NO_ACTIVE_SESSION' });
+    await service.start('walking', 'background');
+    await service.pause();
+    await expect(service.pause()).rejects.toMatchObject({ code: 'BAD_STATE' });
+  });
+
+  it('records paused time so the finished session carries it', async () => {
+    const s = await service.start('walking', 'background');
+    await service.ingest([fix(0)]);
+    clock = T + 10_000;
+    await service.pause();
+    clock = T + 70_000;
+    await service.resume('background');
+    clock = T + 100_000;
+    const done = await service.stop();
+    expect(done).toMatchObject({ id: s.id, pausedMs: 60_000, endedAt: T + 100_000 });
+  });
+
+  it('lists only finished sessions and refuses to delete an unfinished one', async () => {
+    const a = await service.start('walking', 'background');
+    await expect(service.deleteFinished(a.id)).rejects.toMatchObject({ code: 'BAD_STATE' });
+    await service.stop();
+    expect((await service.listFinished()).map((x) => x.id)).toEqual([a.id]);
+    await service.deleteFinished(a.id);
+    expect(await service.listFinished()).toEqual([]);
+  });
+
+  it('a paused session can be finished', async () => {
+    await service.start('walking', 'background');
+    await service.ingest([fix(0)]);
+    await service.pause();
+    expect((await service.stop()).status).toBe('finished');
+  });
+});
+
 describe('recovery', () => {
   it('returns null when nothing was in progress', async () => {
     expect(await service.recover()).toBeNull();
+  });
+
+  it('dates a kill-induced pause from the last fix, not from when the app reopened', async () => {
+    const s = await service.start('walking', 'background');
+    await service.ingest([fix(0), fix(5)]);
+    platform.running = false;
+    clock = T + 3_600_000;
+    const r = await (await build()).recover();
+    expect(r?.session).toMatchObject({ id: s.id, pausedAt: T + 5000 });
   });
 
   it('marks an active session interrupted when OS tracking is no longer running (app was killed)', async () => {

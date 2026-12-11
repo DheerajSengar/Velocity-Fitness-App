@@ -43,5 +43,24 @@ export async function requestPermissions(): Promise<PermissionSnapshot> {
   if (Platform.OS === 'android' && Platform.Version >= 33) {
     await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
   }
+  await requestActivityRecognition();
   return readPermissions();
+}
+
+/**
+ * Optional motion permission (Android 10+ runtime permission). Tracking never depends on it: it is requested
+ * so activity-recognition data can be used later, and nothing in the app reads motion data yet.
+ * Returns true if granted. A refusal is not an error.
+ */
+export async function requestActivityRecognition(): Promise<boolean> {
+  if (Platform.OS !== 'android' || Platform.Version < 29) return true;
+  const perm = PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION;
+  if (await PermissionsAndroid.check(perm)) return true;
+  return (await PermissionsAndroid.request(perm)) === PermissionsAndroid.RESULTS.GRANTED;
+}
+
+/** Android 10+ runtime permission; always true where it does not exist. */
+export async function readActivityRecognition(): Promise<boolean> {
+  if (Platform.OS !== 'android' || Platform.Version < 29) return true;
+  return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION);
 }

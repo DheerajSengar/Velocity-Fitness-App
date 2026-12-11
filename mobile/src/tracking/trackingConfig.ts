@@ -22,6 +22,6 @@ export const TRACKING_CONFIG = {
   foregroundService: {
     title: 'Fitness Game is tracking your route',
     body: 'Location is recorded while this activity is running.',
-    color: '#1B7F5C',
+    color: '#4169E1',
   },
 } as const;

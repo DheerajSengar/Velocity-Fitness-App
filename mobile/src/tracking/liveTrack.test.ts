@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeTrace, squareWaypoints, T0 } from '@fitness/geo-engine/testing/traces';
 import type { GpsPoint } from '@fitness/geo-engine';
-import { LiveTrack, gpsQuality } from './liveTrack';
+import { LiveTrack, estimateSpeedMps, gpsQuality } from './liveTrack';
 
 function pt(lat: number, lng: number, tS: number, accuracy?: number): GpsPoint {
   return { lat, lng, timestamp: T0 + tS * 1000, ...(accuracy !== undefined && { accuracy }) };
@@ -82,5 +82,23 @@ describe('gpsQuality', () => {
     expect(gpsQuality(fresh(25), now)).toBe('fair');
     expect(gpsQuality(fresh(80), now)).toBe('poor');
     expect(gpsQuality(fresh(), now)).toBe('fair');
+  });
+});
+
+describe('estimateSpeedMps', () => {
+  const a = pt(28.6139, 77.209, 0, 5);
+  it('uses the OS speed when present and reads sub-walking noise as zero', () => {
+    expect(estimateSpeedMps(a, { ...pt(28.6139, 77.209, 1, 5), speed: 3 }, 'walking')).toBe(3);
+    expect(estimateSpeedMps(a, { ...pt(28.6139, 77.209, 1, 5), speed: 0.1 }, 'walking')).toBe(0);
+  });
+  it('caps an implausible OS speed at the activity maximum', () => {
+    expect(estimateSpeedMps(a, { ...pt(28.6139, 77.209, 1, 5), speed: 40 }, 'walking')).toBe(3.5);
+  });
+  it('derives speed from the last two fixes, and ignores jitter and stale gaps', () => {
+    const moved = pt(28.6139 + 0.00009, 77.209, 5, 3); // ~10 m in 5 s
+    expect(estimateSpeedMps(a, moved, 'cycling')).toBeGreaterThan(1.5);
+    expect(estimateSpeedMps(a, pt(28.6139 + 0.000005, 77.209, 1, 8), 'walking')).toBe(0);
+    expect(estimateSpeedMps(a, pt(28.6149, 77.209, 60, 3), 'cycling')).toBe(0);
+    expect(estimateSpeedMps(null, moved, 'cycling')).toBe(0);
   });
 });

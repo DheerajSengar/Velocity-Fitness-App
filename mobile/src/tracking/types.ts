@@ -20,6 +20,10 @@ export interface SessionRecord {
   readonly lastSeq: number;
   /** How many times tracking was interrupted and resumed. */
   readonly interruptions: number;
+  /** Total time spent paused or interrupted, excluded from the duration. */
+  readonly pausedMs: number;
+  /** When the current pause began (epoch ms); null unless paused or interrupted. */
+  readonly pausedAt: number | null;
 }
 
 /**

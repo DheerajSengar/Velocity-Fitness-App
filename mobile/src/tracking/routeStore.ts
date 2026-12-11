@@ -17,6 +17,8 @@ interface SessionRow {
   ended_at: number | null;
   last_seq: number;
   interruptions: number;
+  paused_ms: number;
+  paused_at: number | null;
 }
 
 interface PointRow {
@@ -30,9 +32,9 @@ interface PointRow {
   mocked: number;
 }
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 3;
 
-const SCHEMA_V1 = `
+export const SCHEMA_V1 = `
 CREATE TABLE sessions (
   id TEXT PRIMARY KEY NOT NULL,
   activity TEXT NOT NULL CHECK (activity IN ('walking','running','cycling')),
@@ -61,6 +63,20 @@ CREATE TABLE points (
 CREATE INDEX idx_sessions_status ON sessions(status);
 `;
 
+/** v2: time spent paused is stored so durations stay correct after a restart. */
+const SCHEMA_V2 = `
+ALTER TABLE sessions ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN paused_at INTEGER;
+`;
+
+/** v3: small key-value table for profile and app settings. */
+const SCHEMA_V3 = `
+CREATE TABLE kv (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+);
+`;
+
 function toSession(r: SessionRow): SessionRecord {
   return {
     id: r.id,
@@ -71,6 +87,8 @@ function toSession(r: SessionRow): SessionRecord {
     endedAt: r.ended_at,
     lastSeq: r.last_seq,
     interruptions: r.interruptions,
+    pausedMs: r.paused_ms,
+    pausedAt: r.paused_at,
   };
 }
 
@@ -111,10 +129,12 @@ export class RouteStore {
       if (version > SCHEMA_VERSION) {
         throw new Error(`Local database version ${version} is newer than this app supports (${SCHEMA_VERSION}).`);
       }
-      if (version === 0) {
-        await this.db.exec('PRAGMA journal_mode = WAL;');
+      if (version === 0) await this.db.exec('PRAGMA journal_mode = WAL;');
+      if (version < SCHEMA_VERSION) {
         await this.db.transaction(async (tx) => {
-          await tx.exec(SCHEMA_V1);
+          if (version < 1) await tx.exec(SCHEMA_V1);
+          if (version < 2) await tx.exec(SCHEMA_V2);
+          if (version < 3) await tx.exec(SCHEMA_V3);
         });
         await this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
       }
@@ -128,7 +148,7 @@ export class RouteStore {
         `INSERT INTO sessions (id, activity, status, tracking_mode, started_at) VALUES (?, ?, 'active', ?, ?)`,
         [s.id, s.activity, s.trackingMode, s.startedAt],
       );
-      return { id: s.id, activity: s.activity, status: 'active', trackingMode: s.trackingMode, startedAt: s.startedAt, endedAt: null, lastSeq: 0, interruptions: 0 };
+      return { id: s.id, activity: s.activity, status: 'active', trackingMode: s.trackingMode, startedAt: s.startedAt, endedAt: null, lastSeq: 0, interruptions: 0, pausedMs: 0, pausedAt: null };
     });
   }
 
@@ -199,23 +219,104 @@ export class RouteStore {
     });
   }
 
-  markInterrupted(id: string): Promise<void> {
+  /** `at` is when tracking actually stopped (now for a user pause, the last fix time after a kill). */
+  markInterrupted(id: string, at: number): Promise<void> {
     return this.serial(async () => {
-      await this.db.run(`UPDATE sessions SET status = 'interrupted', interruptions = interruptions + 1 WHERE id = ? AND status = 'active'`, [id]);
+      await this.db.run(
+        `UPDATE sessions SET status = 'interrupted', interruptions = interruptions + 1, paused_at = ? WHERE id = ? AND status = 'active'`,
+        [at, id],
+      );
     });
   }
 
-  reactivate(id: string, mode: TrackingMode): Promise<void> {
+  reactivate(id: string, mode: TrackingMode, now: number): Promise<void> {
     return this.serial(async () => {
-      const r = await this.db.run(`UPDATE sessions SET status = 'active', tracking_mode = ? WHERE id = ? AND status = 'interrupted'`, [mode, id]);
+      const r = await this.db.run(
+        `UPDATE sessions SET status = 'active', tracking_mode = ?,
+           paused_ms = paused_ms + MAX(0, ? - COALESCE(paused_at, ?)), paused_at = NULL
+         WHERE id = ? AND status = 'interrupted'`,
+        [mode, now, now, id],
+      );
       if (r.changes === 0) throw new TrackingError('BAD_STATE', 'Only an interrupted session can be resumed.');
     });
   }
 
   finish(id: string, endedAt: number): Promise<void> {
     return this.serial(async () => {
-      await this.db.run(`UPDATE sessions SET status = 'finished', ended_at = ? WHERE id = ? AND status != 'finished'`, [endedAt, id]);
+      await this.db.run(
+        `UPDATE sessions SET status = 'finished', ended_at = ?,
+           paused_ms = paused_ms + CASE WHEN paused_at IS NULL THEN 0 ELSE MAX(0, ? - paused_at) END, paused_at = NULL
+         WHERE id = ? AND status != 'finished'`,
+        [endedAt, endedAt, id],
+      );
     });
+  }
+
+  /** Newest first. */
+  listSessions(status: SessionStatus): Promise<SessionRecord[]> {
+    return this.serial(async () => {
+      const rows = await this.db.all<SessionRow>('SELECT * FROM sessions WHERE status = ? ORDER BY started_at DESC', [status]);
+      return rows.map(toSession);
+    });
+  }
+
+  getLastTimestamp(sessionId: string): Promise<number | null> {
+    return this.serial(async () => {
+      const r = await this.db.first<{ ts: number | null }>('SELECT MAX(ts) AS ts FROM points WHERE session_id = ?', [sessionId]);
+      return r?.ts ?? null;
+    });
+  }
+
+  /** Inserts an already-finished session with its points in one transaction. Used for imported/demo data. */
+  importFinishedSession(s: { id: string; activity: ActivityType; startedAt: number; endedAt: number }, points: readonly GpsPoint[]): Promise<void> {
+    return this.serial(() =>
+      this.db.transaction(async (tx) => {
+        await tx.run(
+          `INSERT INTO sessions (id, activity, status, tracking_mode, started_at, ended_at, last_seq) VALUES (?, ?, 'finished', 'background', ?, ?, ?)`,
+          [s.id, s.activity, s.startedAt, s.endedAt, points.length],
+        );
+        let seq = 0;
+        for (const p of points) {
+          seq += 1;
+          await tx.run(
+            `INSERT INTO points (session_id, seq, lat, lng, ts, accuracy, speed, altitude, heading, mocked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [s.id, seq, p.lat, p.lng, p.timestamp, p.accuracy ?? null, p.speed ?? null, p.altitude ?? null, p.heading ?? null, p.mocked ? 1 : 0],
+          );
+        }
+      }),
+    );
+  }
+
+  /** Deletes every FINISHED session whose id starts with `prefix`. Unfinished sessions are never touched. */
+  deleteFinishedByPrefix(prefix: string): Promise<number> {
+    return this.serial(() =>
+      this.db.transaction(async (tx) => {
+        const like = `${prefix.replace(/[\\%_]/g, '\\$&')}%`;
+        await tx.run(`DELETE FROM points WHERE session_id IN (SELECT id FROM sessions WHERE status = 'finished' AND id LIKE ? ESCAPE '\\')`, [like]);
+        const r = await tx.run(`DELETE FROM sessions WHERE status = 'finished' AND id LIKE ? ESCAPE '\\'`, [like]);
+        return r.changes;
+      }),
+    );
+  }
+
+  getSetting(key: string): Promise<string | null> {
+    return this.serial(async () => (await this.db.first<{ value: string }>('SELECT value FROM kv WHERE key = ?', [key]))?.value ?? null);
+  }
+
+  setSetting(key: string, value: string): Promise<void> {
+    return this.serial(async () => {
+      await this.db.run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+    });
+  }
+
+  /** Deletes every FINISHED session and its points. Unfinished sessions and settings are kept. Returns how many sessions. */
+  deleteAllFinished(): Promise<number> {
+    return this.serial(() =>
+      this.db.transaction(async (tx) => {
+        await tx.run(`DELETE FROM points WHERE session_id IN (SELECT id FROM sessions WHERE status = 'finished')`);
+        return (await tx.run(`DELETE FROM sessions WHERE status = 'finished'`)).changes;
+      }),
+    );
   }
 
   /** Permanently removes a session and its points. Only for sessions the user explicitly discards. */

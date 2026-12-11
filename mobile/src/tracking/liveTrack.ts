@@ -10,6 +10,8 @@ export interface LiveSnapshot {
   readonly line: ReadonlyArray<readonly [number, number]>;
   readonly lastPoint: GpsPoint | null;
   readonly storedPoints: number;
+  /** Current speed in m/s (0 when standing still or unknown). */
+  readonly speedMps: number;
 }
 
 /**
@@ -23,6 +25,8 @@ export class LiveTrack {
   private distance = 0;
   private stored = 0;
   private consecutiveJumps = 0;
+  private prev: GpsPoint | null = null;
+  private speed = 0;
 
   constructor(private readonly activity: ActivityType) {}
 
@@ -34,6 +38,8 @@ export class LiveTrack {
 
   add(p: GpsPoint): void {
     this.stored += 1;
+    this.speed = estimateSpeedMps(this.prev, p, this.activity);
+    this.prev = p;
     this.last = p;
     if (p.accuracy !== undefined && p.accuracy > TRACKING_CONFIG.displayMaxAccuracyM) return;
 
@@ -67,7 +73,7 @@ export class LiveTrack {
   }
 
   snapshot(): LiveSnapshot {
-    return { distanceM: this.distance, line: this.line.slice(), lastPoint: this.last, storedPoints: this.stored };
+    return { distanceM: this.distance, line: this.line.slice(), lastPoint: this.last, storedPoints: this.stored, speedMps: this.speed };
   }
 }
 
@@ -78,4 +84,20 @@ export function gpsQuality(last: GpsPoint | null, now: number): GpsQuality {
   if (acc <= 15) return 'good';
   if (acc <= TRACKING_CONFIG.displayMaxAccuracyM) return 'fair';
   return 'poor';
+}
+
+/**
+ * Speed for the on-screen readout. Prefers the OS-reported speed; otherwise derives it from the last two fixes.
+ * Movement inside the GPS noise floor reads as 0, so a stationary user doesn't show a jittering 1-2 km/h.
+ */
+export function estimateSpeedMps(prev: GpsPoint | null, p: GpsPoint, activity: ActivityType): number {
+  const max = DEFAULT_GAME_RULES.activities[activity].maxSpeedMps;
+  if (p.speed !== undefined) return p.speed < 0.3 ? 0 : Math.min(p.speed, max);
+  if (!prev) return 0;
+  const dt = (p.timestamp - prev.timestamp) / 1000;
+  if (dt <= 0 || dt > 10) return 0;
+  const d = haversineM(prev, p);
+  if (d < Math.max(TRACKING_CONFIG.displayMinSpacingM, (p.accuracy ?? 0) / 2)) return 0;
+  const v = d / dt;
+  return v > max ? 0 : v;
 }

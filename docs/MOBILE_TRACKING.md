@@ -84,3 +84,7 @@ npm test; npm run typecheck
 ```
 
 The app needs a custom dev build because `@rnmapbox/maps` and background location are native code.
+
+## Activity recognition (added)
+
+ACTIVITY_RECOGNITION is declared in app.json and requested at runtime (Android 10+) after the location prompts. It is optional: tracking never depends on it, and **nothing reads motion/step/activity data yet**. Using it later (e.g. as an anti-cheat signal) would be a new game rule needing your approval. Declaring it also needs a Play Console permissions declaration. Changing the manifest requires a new native build; the already-installed APK does not have this permission.

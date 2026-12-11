@@ -1,0 +1,71 @@
+import { useEffect, type ReactNode } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Feather from '@expo/vector-icons/Feather';
+import { avatarColor, initials } from '../profile/profileLogic';
+import { colors, fonts, insets } from './theme';
+
+export type IconName = keyof typeof Feather.glyphMap;
+
+export function Icon({ name, size = 22, color = colors.text }: { name: IconName; size?: number; color?: string }) {
+  return <Feather name={name} size={size} color={color} />;
+}
+
+/** Round avatar with the person's initials on a colour chosen from their name. */
+export function Avatar({ name, size = 44, onPress }: { name: string; size?: number; onPress?: () => void }) {
+  const body = (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColor(name), alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)' }}>
+      <Text style={{ color: '#FFFFFF', fontFamily: fonts.bold, fontSize: size * 0.38 }}>{initials(name)}</Text>
+    </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Open profile and settings" onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.75 }}>
+      {body}
+    </Pressable>
+  );
+}
+
+/** Full-screen page with a "‹ TITLE" header like the reference. Hardware back goes to `onBack`. */
+export function ScreenShell({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onBack]);
+  return (
+    <View style={s.root}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={s.header} hitSlop={8}>
+        <Icon name="chevron-left" size={22} />
+        <Text style={s.headerText}>{title}</Text>
+      </Pressable>
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Two- or three-way selector. */
+export function Segmented<T extends string>({ options, value, onChange }: { options: ReadonlyArray<{ key: T; label: string }>; value: T; onChange: (v: T) => void }) {
+  return (
+    <View style={s.segmented}>
+      {options.map((o) => (
+        <Pressable key={o.key} accessibilityRole="button" accessibilityState={{ selected: o.key === value }} onPress={() => onChange(o.key)} style={[s.segment, o.key === value && { backgroundColor: colors.accent }]}>
+          <Text style={[s.segmentText, o.key === value && { color: colors.accentText }]}>{o.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg, paddingTop: insets.top },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, height: 44 },
+  headerText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14, letterSpacing: 1.4, textTransform: 'uppercase' },
+  content: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: insets.bottom + 24 },
+  segmented: { flexDirection: 'row', backgroundColor: colors.panel, borderRadius: 14, padding: 3, alignSelf: 'flex-start' },
+  segment: { paddingHorizontal: 18, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { color: colors.mutedText, fontFamily: fonts.semibold, fontSize: 13 },
+});

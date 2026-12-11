@@ -70,7 +70,22 @@ export class TrackingService {
     return accepted.length;
   }
 
-  /** Ends the session the user is tracking. Points collected so far are kept. */
+  /**
+   * User-initiated pause: stops OS tracking and marks the session interrupted so resume() can continue it.
+   * Time spent paused appears as a gap in the route, which server-side gap analysis will see.
+   */
+  async pause(): Promise<SessionRecord> {
+    const session = await this.store.getUnfinishedSession();
+    if (!session) throw new TrackingError('NO_ACTIVE_SESSION', 'No session to pause.');
+    if (session.status !== 'active') throw new TrackingError('BAD_STATE', 'Session is not active.');
+    await this.platform.stop();
+    await this.store.markInterrupted(session.id, this.now());
+    const updated = await this.store.getSession(session.id);
+    return updated ?? session;
+  }
+
+  /** Ends the session the user is tracking.
+   * Points collected so far are kept. */
   async stop(): Promise<SessionRecord> {
     const session = await this.store.getUnfinishedSession();
     if (!session) throw new TrackingError('NO_ACTIVE_SESSION', 'No session to stop.');
@@ -97,7 +112,8 @@ export class TrackingService {
     if (!session) return null;
     const running = await this.platform.isRunning();
     if (session.status === 'active' && !running) {
-      await this.store.markInterrupted(session.id);
+      // The pause began when the last fix arrived, not now: the app may have been dead for hours.
+      await this.store.markInterrupted(session.id, (await this.store.getLastTimestamp(session.id)) ?? session.startedAt);
       const updated = await this.store.getSession(session.id);
       return { session: updated ?? session, trackingStillRunning: false };
     }
@@ -109,11 +125,11 @@ export class TrackingService {
     const session = await this.store.getUnfinishedSession();
     if (!session) throw new TrackingError('NO_ACTIVE_SESSION', 'No session to resume.');
     if (session.status !== 'interrupted') throw new TrackingError('BAD_STATE', 'Session is not interrupted.');
-    await this.store.reactivate(session.id, mode);
+    await this.store.reactivate(session.id, mode, this.now());
     try {
       await this.platform.start(mode, (fixes) => void this.ingest(fixes));
     } catch (cause) {
-      await this.store.markInterrupted(session.id).catch(() => undefined);
+      await this.store.markInterrupted(session.id, this.now()).catch(() => undefined);
       throw new TrackingError('PLATFORM_START_FAILED', 'Could not restart location tracking.', { cause });
     }
     const updated = await this.store.getSession(session.id);
@@ -126,6 +142,39 @@ export class TrackingService {
     if (!session) return;
     await this.platform.stop().catch(() => undefined);
     await this.store.deleteSession(session.id);
+  }
+
+  importFinished(session: { id: string; activity: ActivityType; startedAt: number; endedAt: number }, points: readonly GpsPoint[]): Promise<void> {
+    return this.store.importFinishedSession(session, points);
+  }
+
+  deleteFinishedByPrefix(prefix: string): Promise<number> {
+    return this.store.deleteFinishedByPrefix(prefix);
+  }
+
+  getSetting(key: string): Promise<string | null> {
+    return this.store.getSetting(key);
+  }
+
+  setSetting(key: string, value: string): Promise<void> {
+    return this.store.setSetting(key, value);
+  }
+
+  deleteAllFinished(): Promise<number> {
+    return this.store.deleteAllFinished();
+  }
+
+  /** Finished sessions, newest first. */
+  listFinished(): Promise<SessionRecord[]> {
+    return this.store.listSessions('finished');
+  }
+
+  /** Deletes a finished session. Refuses anything unfinished so a live recording can't be removed by mistake. */
+  async deleteFinished(sessionId: string): Promise<void> {
+    const s = await this.store.getSession(sessionId);
+    if (!s) return;
+    if (s.status !== 'finished') throw new TrackingError('BAD_STATE', 'Only finished sessions can be deleted here.');
+    await this.store.deleteSession(sessionId);
   }
 
   getPoints(sessionId: string): Promise<GpsPoint[]> {

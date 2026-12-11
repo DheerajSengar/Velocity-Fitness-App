@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { RouteStore } from './routeStore';
+import { RouteStore, SCHEMA_V1 } from './routeStore';
 import { NodeSqliteDriver } from './testing/nodeSqliteDriver';
 import type { RawFix } from './types';
 
@@ -31,7 +31,7 @@ describe('schema', () => {
   it('init is idempotent and sets the schema version', async () => {
     await store.init();
     await store.init();
-    expect(await driver.first<{ user_version: number }>('PRAGMA user_version')).toEqual({ user_version: 1 });
+    expect(await driver.first<{ user_version: number }>('PRAGMA user_version')).toEqual({ user_version: 3 });
   });
 
   it('refuses a database written by a newer app version', async () => {
@@ -86,9 +86,9 @@ describe('appendFixes', () => {
   it('ignores fixes for unknown, interrupted and finished sessions', async () => {
     await newSession();
     expect((await store.appendFixes('nope', [fix(0)])).accepted).toHaveLength(0);
-    await store.markInterrupted('s1');
+    await store.markInterrupted('s1', T + 5);
     expect((await store.appendFixes('s1', [fix(0)])).accepted).toHaveLength(0);
-    await store.reactivate('s1', 'foreground');
+    await store.reactivate('s1', 'foreground', T + 20);
     expect((await store.appendFixes('s1', [fix(0)])).accepted).toHaveLength(1);
     await store.finish('s1', T + 9000);
     expect((await store.appendFixes('s1', [fix(5)])).accepted).toHaveLength(0);
@@ -142,17 +142,17 @@ describe('session lifecycle and persistence', () => {
 
   it('markInterrupted counts interruptions only once per active period', async () => {
     await newSession();
-    await store.markInterrupted('s1');
-    await store.markInterrupted('s1');
+    await store.markInterrupted('s1', T + 10);
+    await store.markInterrupted('s1', T + 11);
     expect((await store.getSession('s1'))?.interruptions).toBe(1);
-    await store.reactivate('s1', 'background');
-    await store.markInterrupted('s1');
+    await store.reactivate('s1', 'background', T + 20);
+    await store.markInterrupted('s1', T + 30);
     expect((await store.getSession('s1'))?.interruptions).toBe(2);
   });
 
   it('only an interrupted session can be reactivated', async () => {
     await newSession();
-    await expect(store.reactivate('s1', 'background')).rejects.toMatchObject({ code: 'BAD_STATE' });
+    await expect(store.reactivate('s1', 'background', T + 1)).rejects.toMatchObject({ code: 'BAD_STATE' });
   });
 
   it('finish records the end time and removes it from the unfinished set', async () => {
@@ -170,5 +170,76 @@ describe('session lifecycle and persistence', () => {
     await store.deleteSession('s1');
     expect(await store.getSession('s1')).toBeNull();
     expect(await driver.first<{ n: number }>('SELECT COUNT(*) AS n FROM points')).toEqual({ n: 0 });
+  });
+});
+
+describe('paused time, listing and migration', () => {
+  it('accumulates paused time across pauses and excludes a pause that is still open when finishing', async () => {
+    await newSession();
+    await store.markInterrupted('s1', T + 10_000);
+    await store.reactivate('s1', 'background', T + 40_000); // 30 s paused
+    await store.markInterrupted('s1', T + 50_000);
+    await store.finish('s1', T + 80_000); // finished while paused: 30 s more
+    expect(await store.getSession('s1')).toMatchObject({ status: 'finished', pausedMs: 60_000, pausedAt: null, endedAt: T + 80_000 });
+  });
+
+  it('lists sessions by status, newest first, and reports the last fix time', async () => {
+    await store.createSession({ id: 'old', activity: 'walking', trackingMode: 'background', startedAt: T });
+    await store.finish('old', T + 1);
+    await store.createSession({ id: 'new', activity: 'running', trackingMode: 'background', startedAt: T + 1000 });
+    await store.appendFixes('new', [fix(3)]);
+    await store.finish('new', T + 2000);
+    expect((await store.listSessions('finished')).map((s) => s.id)).toEqual(['new', 'old']);
+    expect(await store.listSessions('active')).toEqual([]);
+    expect(await store.getLastTimestamp('new')).toBe(T + 3000);
+    expect(await store.getLastTimestamp('old')).toBeNull();
+  });
+
+  it('migrates a v1 database in place without losing sessions or points', async () => {
+    const old = new NodeSqliteDriver();
+    await old.exec(SCHEMA_V1);
+    await old.exec('PRAGMA user_version = 1;');
+    await old.run(`INSERT INTO sessions (id, activity, status, tracking_mode, started_at, last_seq) VALUES ('v1','walking','finished','background',${T},1)`);
+    await old.run(`INSERT INTO points (session_id, seq, lat, lng, ts) VALUES ('v1',1,28.6,77.2,${T})`);
+    const migrated = new RouteStore(old);
+    await migrated.init();
+    expect(await old.first<{ user_version: number }>('PRAGMA user_version')).toEqual({ user_version: 3 });
+    expect(await migrated.getSession('v1')).toMatchObject({ id: 'v1', pausedMs: 0, pausedAt: null });
+    expect(await migrated.getPoints('v1')).toHaveLength(1);
+  });
+});
+
+describe('settings and bulk delete', () => {
+  it('stores, overwrites and reads settings; unknown keys are null', async () => {
+    expect(await store.getSetting('profile.name')).toBeNull();
+    await store.setSetting('profile.name', 'Asha');
+    await store.setSetting('profile.name', 'Asha K');
+    expect(await store.getSetting('profile.name')).toBe('Asha K');
+  });
+
+  it('deleteAllFinished removes finished sessions and points but keeps unfinished sessions and settings', async () => {
+    await store.setSetting('settings.units', 'mi');
+    await store.createSession({ id: 'a', activity: 'walking', trackingMode: 'background', startedAt: T });
+    await store.appendFixes('a', [fix(0), fix(1)]);
+    await store.finish('a', T + 5000);
+    await store.createSession({ id: 'live', activity: 'running', trackingMode: 'background', startedAt: T + 9000 });
+    await store.appendFixes('live', [fix(20)]);
+    expect(await store.deleteAllFinished()).toBe(1);
+    expect(await store.getSession('a')).toBeNull();
+    expect(await store.getPoints('a')).toEqual([]);
+    expect(await store.getPoints('live')).toHaveLength(1);
+    expect(await store.getSetting('settings.units')).toBe('mi');
+  });
+
+  it('migrating a v2 database adds the settings table without touching sessions', async () => {
+    const old = new NodeSqliteDriver();
+    await old.exec(SCHEMA_V1);
+    await old.exec('ALTER TABLE sessions ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0; ALTER TABLE sessions ADD COLUMN paused_at INTEGER; PRAGMA user_version = 2;');
+    await old.run(`INSERT INTO sessions (id, activity, status, tracking_mode, started_at) VALUES ('v2','running','finished','background',${T})`);
+    const migrated = new RouteStore(old);
+    await migrated.init();
+    await migrated.setSetting('k', 'v');
+    expect(await migrated.getSetting('k')).toBe('v');
+    expect(await migrated.getSession('v2')).toMatchObject({ id: 'v2', activity: 'running' });
   });
 });
