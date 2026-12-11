@@ -1,0 +1,13 @@
+{
+    "name":  "fitness-game",
+    "private":  true,
+    "workspaces":  [
+                       "packages/*",
+                       "backend",
+                       "mobile"
+                   ],
+    "scripts":  {
+                    "typecheck":  "npm run typecheck --workspaces --if-present",
+                    "test":  "npm run test --workspaces --if-present"
+                }
+}

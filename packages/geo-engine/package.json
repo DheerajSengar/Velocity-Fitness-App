@@ -1,0 +1,26 @@
+{
+    "name":  "@fitness/geo-engine",
+    "version":  "0.1.0",
+    "private":  true,
+    "type":  "module",
+    "main":  "src/index.ts",
+    "types":  "src/index.ts",
+    "scripts":  {
+                    "typecheck":  "tsc --noEmit",
+                    "test":  "vitest run"
+                },
+    "devDependencies":  {
+                            "@types/node":  "^26.6.12",
+                            "typescript":  "^7.0.2",
+                            "vitest":  "^5.1.2"
+                        },
+    "dependencies":  {
+                         "@turf/area":  "^7.5.1",
+                         "polygon-clipping":  "^0.15.7"
+                     },
+    "exports":  {
+                    ".":  "./src/index.ts",
+                    "./testing":  "./src/testing/territoryFixtures.ts",
+                    "./testing/traces":  "./src/testing/traces.ts"
+                }
+}

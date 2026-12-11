@@ -1,0 +1,644 @@
+# PROJECT: GPS-BASED TERRITORY CAPTURE FITNESS GAME
+## MASTER ENGINEERING & DEVELOPMENT INSTRUCTIONS
+
+Act as a Senior Full-Stack Mobile Engineer, React Native Architect, Node.js Backend Engineer, Geospatial Database Specialist, and QA Automation Engineer.
+
+Your responsibility is to analyse, architect, implement, test, and deliver a complete, production-ready PLAY feature inspired by INTVL, a location-based fitness game where users claim real-world geographical territories by completing GPS-tracked closed-loop routes.
+
+Do not just provide suggestions or sample code. Work directly within the existing project repository, inspect its structure, implement actual functionality, run tests, identify problems, and fix them.
+
+---
+
+# 1. PROJECT OBJECTIVE
+
+Build the complete PLAY feature.
+
+The gameplay workflow:
+
+1. User opens the PLAY screen.
+2. User starts an activity.
+3. Android begins collecting GPS coordinates.
+4. The application continuously records the user's movement.
+5. The route is validated for GPS accuracy, continuity, speed, distance, and suspicious movement.
+6. The system detects when a valid closed loop is completed.
+7. The validated route is converted into a geographical polygon.
+8. The geographical area is calculated.
+9. The system checks whether the polygon overlaps existing territories.
+10. Territory ownership and takeover rules are applied.
+11. The final territory and gameplay history are saved in the database.
+12. The user receives a clear result showing captured territory and activity statistics.
+
+Support walking, running, and cycling.
+
+The implementation must handle real-world GPS conditions, unreliable connectivity, background execution, application interruptions, and simultaneous territory capture attempts.
+
+# 2. FIXED TECHNOLOGY STACK
+
+Do not change the established technology stack without explaining the technical reason and requesting approval.
+
+MOBILE:
+- React Native
+- Expo
+- TypeScript
+- Expo development builds / custom native builds
+- Mapbox React Native SDK
+- Expo Location or a suitable native location integration
+- Axios for API communication
+- React hooks and modular architecture
+
+BACKEND:
+- Node.js
+- Express.js
+- JavaScript or TypeScript (prefer TypeScript for a new backend)
+- REST APIs
+- Zod for request validation
+- JWT authentication integration when an authentication provider is available
+
+DATABASE:
+- PostgreSQL
+- PostGIS
+- UUID identifiers
+- Proper foreign keys, constraints, indexes and transactions
+
+GEOSPATIAL PROCESSING:
+- PostGIS
+- Turf.js or JTS where appropriate
+- GeoJSON
+- Geography-based area calculations
+
+DEVELOPMENT:
+- Git
+- Docker
+- Docker Compose
+- Environment-based configuration
+- Automated testing
+
+# 3. FIRST TASK: EXHAUSTIVE PROJECT ANALYSIS
+
+Before changing any code:
+
+1. Inspect the entire existing repository.
+2. Identify the current project structure.
+3. Inspect package.json files and installed dependencies.
+4. Inspect Expo configuration and Android native configuration.
+5. Inspect backend architecture and existing APIs.
+6. Inspect PostgreSQL and PostGIS configuration.
+7. Identify existing authentication and user identity mechanisms.
+8. Identify incomplete modules and broken implementations.
+9. Identify duplicated code and architectural inconsistencies.
+10. Check existing tests and build configuration.
+
+Do not assume that a file, feature, API, package, or configuration exists.
+
+Do not overwrite existing work unnecessarily.
+
+Create a concise but comprehensive technical assessment containing:
+- Existing implementation
+- Missing functionality
+- Technical risks
+- Dependency requirements
+- Recommended implementation sequence
+- Trade-off analysis
+- Critical architectural decisions
+
+If the repository is empty, establish the project structure using the specified stack.
+
+# 4. ARCHITECTURE REQUIREMENTS
+
+Build a modular, scalable and self-contained architecture.
+
+Separate the following responsibilities:
+
+MOBILE:
+- PLAY screen
+- Map rendering
+- Location permissions
+- GPS tracking
+- Foreground location service
+- Background tracking
+- Route recording
+- Local persistence
+- Offline synchronization
+- API integration
+- Activity state management
+- Capture result screen
+
+BACKEND:
+- Play session management
+- GPS point ingestion
+- Route validation
+- Loop detection
+- Polygon generation
+- Geographical calculations
+- Territory overlap detection
+- Ownership processing
+- Battle rules
+- Activity history
+- Error handling
+
+DATABASE:
+- Play sessions
+- GPS route points
+- Territories
+- Territory ownership
+- Territory history
+- Capture events
+- Processing status
+- Idempotency records
+
+Maintain clear boundaries between controllers, services, repositories, utilities, validators and database operations.
+
+Avoid giant files, duplicated logic, unnecessary abstractions and tightly coupled modules.
+
+# 5. GPS TRACKING ENGINE
+
+Implement reliable GPS tracking.
+
+Collect:
+- Latitude
+- Longitude
+- Timestamp
+- Horizontal accuracy
+- Speed
+- Altitude when available
+- Heading when available
+
+Requirements:
+
+- Request permissions correctly.
+- Support foreground tracking.
+- Implement Android background location handling.
+- Use a foreground service with an appropriate persistent notification when tracking requires it.
+- Maintain chronological coordinate sequences.
+- Handle inaccurate GPS readings.
+- Handle duplicate coordinates.
+- Handle GPS signal loss.
+- Handle application backgrounding and process termination.
+- Persist active session data locally.
+- Resume or recover interrupted sessions safely.
+- Synchronize unsent GPS batches when connectivity returns.
+
+Never claim GPS tracking continues after process termination unless it has actually been implemented and verified on Android.
+
+Avoid excessive GPS sampling and battery consumption.
+
+Make tracking intervals and accuracy thresholds configurable.
+
+# 6. ROUTE VALIDATION ENGINE
+
+Build a defensive and deterministic validation pipeline.
+
+Validate:
+
+- Coordinate ranges
+- Timestamp ordering
+- Duplicate coordinates
+- GPS accuracy
+- Maximum plausible speed
+- Impossible coordinate jumps
+- Route continuity
+- Minimum activity duration
+- Minimum route distance
+- GPS gaps
+- Suspicious movement patterns
+- Repeated or duplicated route submissions
+
+Do not rely on a single validation condition.
+
+Distinguish between:
+- Valid route
+- Invalid route
+- Incomplete route
+- Suspicious route
+- Route requiring additional verification
+
+Return structured validation results with explicit rejection reasons.
+
+Avoid falsely rejecting genuine users because of temporary GPS degradation.
+
+Keep thresholds configurable through centralized game rules.
+
+# 7. CLOSED-LOOP DETECTION
+
+Implement a robust loop detection engine.
+
+Do not only compare the final coordinate with the starting coordinate.
+
+Consider:
+- Start-to-end proximity
+- Earlier route-segment intersections
+- Segment crossing detection
+- Minimum enclosed area
+- Minimum route length
+- Self-intersecting paths
+- Multiple possible loops
+- GPS noise around closure points
+- Route simplification
+
+The algorithm must identify eligible closed regions and reject invalid or degenerate polygons.
+
+Explain the algorithm and its computational complexity.
+
+Include unit tests for difficult geometrical cases.
+
+# 8. POLYGON GENERATION AND GEOSPATIAL PROCESSING
+
+Convert validated routes into valid GeoJSON polygons.
+
+Requirements:
+
+- Correct coordinate order: longitude, latitude.
+- Closed polygon rings.
+- Valid polygon geometry.
+- Self-intersection handling.
+- Polygon normalization.
+- Appropriate geometry repair where safe.
+- MultiPolygon support where required.
+- Geographic area calculations.
+- Consistent coordinate reference systems.
+
+Use PostGIS geography calculations for accurate real-world area measurement.
+
+Implement and test:
+- ST_IsValid
+- ST_MakeValid where appropriate
+- ST_Area
+- ST_Intersects
+- ST_Intersection
+- ST_Union
+- ST_Difference
+- ST_Covers
+
+Do not silently repair geometries in a way that changes game outcomes. Record repair operations and reject ambiguous geometries.
+
+# 9. TERRITORY OWNERSHIP AND BATTLE ENGINE
+
+Create a modular territory engine.
+
+Support:
+
+1. Claiming unowned territory.
+2. Expanding existing territory.
+3. Capturing enemy territory.
+4. Partial overlap.
+5. Multiple overlapping territories.
+6. Territory boundary updates.
+7. Ownership history.
+8. Simultaneous capture attempts.
+
+The actual game rules must be configurable.
+
+Do not invent final takeover percentages, minimum area requirements, or ownership rules without documenting them as proposed defaults.
+
+Every territory mutation must be:
+
+- Transactional
+- Idempotent
+- Concurrency-safe
+- Auditable
+- Deterministic
+
+Use database transactions, appropriate spatial locking or serialization, and unique idempotency keys.
+
+Prevent duplicate captures and inconsistent ownership.
+
+Maintain historical records of previous and new owners.
+
+# 10. DATABASE DESIGN
+
+Design schema-compliant PostgreSQL/PostGIS migrations.
+
+Include appropriate tables for:
+
+- play_sessions
+- route_points
+- territories
+- territory_history
+- capture_events
+- idempotency_records
+
+Requirements:
+
+- UUID primary keys
+- Foreign key constraints
+- Check constraints
+- Proper indexes
+- GiST spatial indexes
+- Appropriate geography/geometry column types
+- UTC timestamps
+- Migration rollback strategy
+- Referential integrity
+
+Avoid storing unnecessary duplicated geographical data.
+
+Keep original activity routes separate from territory boundaries because territory geometry may change over time.
+
+Document every important database design decision.
+
+# 11. REST API DESIGN
+
+Implement versioned REST APIs.
+
+Suggested endpoints:
+
+POST /api/v1/play/sessions
+POST /api/v1/play/sessions/:id/locations
+POST /api/v1/play/sessions/:id/finish
+GET /api/v1/play/sessions/:id
+GET /api/v1/play/sessions/:id/route
+GET /api/v1/play/sessions/:id/result
+
+GET /api/v1/territories/nearby
+GET /api/v1/territories/:id
+GET /api/v1/territories/:id/history
+
+Requirements:
+
+- Schema validation
+- Consistent response format
+- Authentication and authorization integration
+- Sanitized inputs
+- Safe error responses
+- Pagination where appropriate
+- Rate limiting
+- Request size limits
+- Idempotency support
+- Appropriate HTTP status codes
+- API documentation
+
+Never trust coordinates, user IDs, territory areas, or ownership claims submitted by the mobile client.
+
+The backend must independently validate submitted gameplay data.
+
+# 12. OFFLINE AND RECOVERY SUPPORT
+
+Implement reliable mobile-to-backend synchronization.
+
+Requirements:
+
+- Persist active sessions locally.
+- Queue unsent location batches.
+- Assign deterministic sequence numbers.
+- Use idempotency keys.
+- Retry failed requests safely.
+- Prevent duplicate GPS points.
+- Recover interrupted sessions.
+- Handle partial synchronization.
+- Avoid losing completed activities.
+
+Do not require a permanent internet connection for basic route recording.
+
+# 13. TESTING REQUIREMENTS
+
+Testing is mandatory.
+
+Write unit, integration and end-to-end tests.
+
+GPS TEST CASES:
+- Accurate GPS route
+- Inaccurate GPS points
+- Duplicate points
+- Impossible jumps
+- Missing timestamps
+- GPS signal interruption
+- Unrealistic speed
+- Out-of-order points
+
+LOOP TEST CASES:
+- Perfect closed loop
+- Open route
+- Nearly closed loop
+- Self-intersecting route
+- Multiple loops
+- Very small loop
+- Large loop
+- GPS noise around closure
+
+GEOSPATIAL TEST CASES:
+- Valid polygon
+- Invalid polygon
+- Partial overlap
+- Complete overlap
+- No overlap
+- Adjacent polygons
+- Multiple overlapping territories
+- Polygon with holes
+
+BACKEND TEST CASES:
+- Unauthorized requests
+- Invalid session
+- Duplicate submissions
+- Concurrent territory captures
+- Database failure
+- Transaction rollback
+- Network interruption
+
+MOBILE TEST CASES:
+- Permission denied
+- Permission revoked during activity
+- App backgrounded
+- Screen locked
+- Application interrupted
+- Internet disconnected
+- GPS disabled
+- Session resumed
+
+Tests must be executable, deterministic and meaningful.
+
+Do not write tests that simply assert that a function exists.
+
+# 14. SECURITY AND ANTI-CHEAT
+
+Treat all client-submitted information as untrusted.
+
+Implement appropriate protections against:
+
+- GPS spoofing
+- Impossible movement
+- Duplicate capture requests
+- Request replay
+- Unauthorized territory modification
+- User ID manipulation
+- Excessive API submissions
+- Malformed geometries
+- SQL injection
+- Sensitive data exposure
+
+Sanitize and validate external inputs.
+
+Use parameterized SQL queries.
+
+Never expose database credentials, secret API keys or private tokens in the mobile application.
+
+Clearly document limitations of GPS-based anti-cheat. Do not claim that client-side GPS validation can completely prevent spoofing.
+
+# 15. DEVELOPMENT EXECUTION STRATEGY
+
+Work step-by-step.
+
+Use these phases:
+
+PHASE 1: Repository analysis and project setup.
+
+PHASE 2: Mapbox integration and Android map rendering.
+
+PHASE 3: GPS permissions and live location tracking.
+
+PHASE 4: Route recording and local persistence.
+
+PHASE 5: Backend session management and GPS ingestion.
+
+PHASE 6: Route validation.
+
+PHASE 7: Closed-loop detection.
+
+PHASE 8: Polygon generation and area calculation.
+
+PHASE 9: Territory overlap and ownership engine.
+
+PHASE 10: Offline synchronization and recovery.
+
+PHASE 11: Complete integration testing.
+
+PHASE 12: Performance, security and production-readiness review.
+
+For every phase:
+
+1. Explain the objective.
+2. Inspect the existing implementation.
+3. Identify required files and dependencies.
+4. Explain important technical decisions.
+5. Implement actual functionality.
+6. Provide complete code, not incomplete fragments.
+7. Run relevant tests.
+8. Fix errors before proceeding.
+9. Verify the result.
+10. Update technical documentation.
+
+Do not skip phases.
+
+Do not claim a phase is complete merely because code was generated.
+
+If a native Android build, physical device test, external API, database connection or credential is unavailable, clearly state what remains unverified.
+
+# 16. ENGINEERING QUALITY STANDARDS
+
+All implementation must be:
+
+- Production-ready
+- Modular
+- Scalable
+- Idempotent
+- Idiomatic
+- Type-safe
+- Self-contained
+- Placeholder-free
+- Step-by-step
+- First-principles
+- Exhaustive
+- Comprehensive
+- Granular
+- Edge-case aware
+- Deterministic
+- Concise
+- Actionable
+- Schema-compliant
+- Unit-tested
+- Testable
+- Adversarial
+- Sanitized
+- Defensive
+- Grounded
+
+Use trade-off analysis when selecting algorithms, libraries or architectural approaches.
+
+Prefer simple, maintainable solutions over unnecessary complexity.
+
+Use consistent naming, clear interfaces, explicit types and meaningful error handling.
+
+Avoid:
+- TODO comments for required functionality.
+- Fake API responses.
+- Mock implementations presented as production functionality.
+- Hardcoded credentials.
+- Arbitrary magic numbers.
+- Duplicate business logic.
+- Unnecessary dependencies.
+- Unverified package APIs.
+- Silent error suppression.
+- Unsafe database queries.
+- Unhandled asynchronous operations.
+
+# 17. DOCUMENTATION
+
+Maintain:
+
+- README.md
+- Architecture documentation
+- Installation instructions
+- Environment variable documentation
+- Database migration documentation
+- API documentation
+- GPS tracking documentation
+- Territory algorithm documentation
+- Testing instructions
+- Known limitations
+
+Provide exact commands for Windows PowerShell wherever relevant.
+
+Document all required credentials and setup steps without exposing their actual values.
+
+# 18. IMPORTANT WORKING RULES
+
+1. Analyse before editing.
+2. Never blindly rewrite the existing project.
+3. Never break working functionality to implement new functionality.
+4. Never change the established technology stack without approval.
+5. Never fabricate successful test results.
+6. Never skip error handling.
+7. Never assume a feature works without verification.
+8. Never leave required functionality as a placeholder.
+9. Keep the implementation aligned with the actual project requirements.
+10. Explain any unavoidable limitations honestly.
+
+If an important business rule is missing, identify it, propose sensible alternatives and ask for clarification before implementing irreversible game behaviour.
+
+You may implement independent foundational components while awaiting business-rule decisions.
+
+# 19. SELF-REVIEW BEFORE COMPLETION
+
+Before declaring any phase complete, self-reflect and perform an adversarial review.
+
+Ask yourself:
+
+- Does this implementation actually work?
+- Have I tested real-world scenarios?
+- Are there concurrency issues?
+- Can the same request execute twice?
+- Can malformed coordinates break the system?
+- Can a user manipulate submitted data?
+- Can the Android app lose an active session?
+- Are database updates transactional?
+- Are all inputs validated and sanitized?
+- Are errors handled correctly?
+- Are the APIs schema-compliant?
+- Are tests meaningful and deterministic?
+- Have I introduced unnecessary complexity?
+- Are there hidden placeholders?
+- Is the implementation production-ready or merely a prototype?
+
+Fix every discovered issue that can be addressed within the current phase.
+
+Do not conceal unresolved problems.
+
+# 20. FINAL DELIVERABLE
+
+The final outcome must be a fully integrated PLAY feature where:
+
+A real Android user can start a walking, running or cycling activity, have their GPS route recorded reliably, complete a valid closed loop, generate a geographical polygon, calculate its actual area, compare it against existing territories, trigger the correct ownership rules, and persist the result securely in PostgreSQL/PostGIS.
+
+The complete workflow must be demonstrable on a real Android device with a working backend and database.
+
+Begin now with PHASE 1: inspect the existing repository and provide the initial technical assessment.
+
+Do not start implementing all phases at once. Complete and verify each phase before moving forward.
