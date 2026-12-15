@@ -1,4 +1,4 @@
-# Route Validation, Loop Detection and Territory Capture
+﻿# Route Validation, Loop Detection and Territory Capture
 
 Code: [packages/geo-engine/src](../packages/geo-engine/src). Pure TypeScript, no I/O, deterministic. The same code is meant to run on the device (live feedback) and on the server (authoritative; the server never trusts the client's result).
 
@@ -34,24 +34,24 @@ Design choices that avoid falsely rejecting genuine users:
 
 **Why compactness:** a 600 m out-and-back with 12 m of GPS width "encloses" 7,200 m^2 and would pass the area test alone. Compactness (default >= 0.1) rejects it.
 
-## 3. Territory capture ([captureEngine.ts](../packages/geo-engine/src/captureEngine.ts), [captureService.ts](../backend/src/territory/captureService.ts))
+## 3. Territory capture ([captureEngine.ts](../packages/geo-engine/src/captureEngine.ts), [captureService.ts](../backend/src/modules/territory/captureService.ts))
 Two layers.
 
 **Planner (pure, deterministic).** Input: the captor's loops and the latest active territories. Output: which territories to create, change or retire, plus a history entry for each. For each loop, in route order:
-1. Per enemy territory: `ratio = area(loop ∩ enemy) / area(enemy)`. Captured if `ratio >= takeoverMinOverlapFraction`. Touching-only or sub-1 m² overlaps are ignored.
+1. Per enemy territory: `ratio = area(loop âˆ© enemy) / area(enemy)`. Captured if `ratio >= takeoverMinOverlapFraction`. Touching-only or sub-1 mÂ² overlaps are ignored.
 2. Claimable land = loop minus the enemy territories that were *not* captured.
-3. Captured enemies are cut (`enemy − loop`): the largest remaining piece keeps the id, other pieces become new territories (`split`), pieces under `minFragmentAreaM2` are dropped and recorded (`fragment_dropped`), nothing left means `lost` (retired, not deleted). A cut can leave a hole or several pieces.
+3. Captured enemies are cut (`enemy âˆ’ loop`): the largest remaining piece keeps the id, other pieces become new territories (`split`), pieces under `minFragmentAreaM2` are dropped and recorded (`fragment_dropped`), nothing left means `lost` (retired, not deleted). A cut can leave a hole or several pieces.
 4. Claimable land is unioned with the captor's overlapping territories; each connected piece becomes one territory (`claimed` or `expanded`; extras are `merged` away).
 Invalid loop geometry throws and plans nothing; nothing is silently repaired.
 
 **Service (MongoDB, transactional).** One transaction per session:
-1. Write one lock document per 0.01° grid cell the loops cover (sorted). Two captures sharing any land share a cell, so they conflict and one retries against the other's committed result. Writing the locks *before* reading is what makes the later read current.
+1. Write one lock document per 0.01Â° grid cell the loops cover (sorted). Two captures sharing any land share a cell, so they conflict and one retries against the other's committed result. Writing the locks *before* reading is what makes the later read current.
 2. Re-check idempotency (unique index on `capture_events.sessionId`; unique `{userId,key}` on idempotency records).
 3. Read active territories with `` on a `2dsphere` index (a candidate filter; the planner decides with exact geometry).
 4. Plan, then write territories, history, the capture event (which also stores the validated route's loops and stats as route history) and the idempotency record.
 Retired territories are kept with their geometry removed; `territory_history` keeps previous and new geometry for audit.
 
-Verified (integration tests, real MongoDB replica set): 10 concurrent submissions of one session award once; overlapping claims by two users stay disjoint and lose no land; simultaneous takeovers form a consistent ownership chain; a failure after the territory write rolls back everything. Mutation check: with the lock writes removed, the overlapping-claims test fails (3,256 m² double-claimed), so the locks are doing real work.
+Verified (integration tests, real MongoDB replica set): 10 concurrent submissions of one session award once; overlapping claims by two users stay disjoint and lose no land; simultaneous takeovers form a consistent ownership chain; a failure after the territory write rolls back everything. Mutation check: with the lock writes removed, the overlapping-claims test fails (3,256 mÂ² double-claimed), so the locks are doing real work.
 
 **Trade-offs.** Per-cell locks serialize only nearby captures (distant ones run in parallel), but a capture spanning many cells holds many locks, hence `maxLockCells`. Which of two simultaneous overlapping captures "wins" depends on commit order, not request time; the outcome is always consistent but can differ between runs. MongoDB has no foreign keys or CHECK constraints, so integrity rests on validators, unique indexes, the service and tests.
 ## 4. Known limitations (honest list)

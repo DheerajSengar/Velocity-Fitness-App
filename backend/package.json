@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:local": "tsx src/dev/local.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

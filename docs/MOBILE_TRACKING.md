@@ -68,7 +68,7 @@ On start, `recover()` looks for an unfinished session. If it was `active` but OS
 - **Not verified on any device.** Unit tests cover the logic with fakes. Nothing here has been run with a real GPS, with the screen locked, or on an OEM with aggressive battery management. The Plan requires real-device walking/running/cycling tests before any threshold is treated as production-ready.
 - Mapbox rendering, permission dialogs and the foreground-service notification are verified only to the extent that the app **bundles** and the **generated Android manifest** contains the permissions.
 - Play Store: `ACCESS_BACKGROUND_LOCATION` and foreground-service location require a declaration and justification in Play Console review. Not done.
-- The Android application id `com.fitnessgame.play` and app name "Fitness Game" are **placeholders** and must be confirmed before any store or signing setup. They are hard to change later.
+- The Android application id `com.fitnessgame.play` and app name "Velocity" are **placeholders** and must be confirmed before any store or signing setup. They are hard to change later.
 - `newId()` in `runtime.ts` uses `Math.random` for session ids. They are idempotency keys only; the server never trusts client ids as identity.
 - expo-location also ships a newer background API in SDK 58 (`BackgroundSession`). It is not in the public docs yet, so the documented task API is used.
 - `npm audit` reports 3 moderate vulnerabilities in the install; not yet triaged.

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Fitness Game",
+    "name": "Velocity",
     "slug": "fitness-game",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -36,7 +36,15 @@
         }
       ],
       "@rnmapbox/maps",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo for your profile.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }
