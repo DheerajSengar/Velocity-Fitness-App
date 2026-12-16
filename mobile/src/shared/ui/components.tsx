@@ -2,6 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import { BackHandler, Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { avatarColor, initials } from '../../features/profile/profileLogic';
+import { FadeInView, ScalePressable } from './animations';
+import { selection } from './haptics';
 import { colors, fonts, insets } from './theme';
 
 export type IconName = keyof typeof Feather.glyphMap;
@@ -20,9 +22,9 @@ export function Avatar({ name, photo, size = 44, onPress, label = 'Open profile 
   );
   if (!onPress) return body;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.75 }}>
+    <ScalePressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} haptic="selection" scaleTo={0.94}>
       {body}
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -37,12 +39,23 @@ export function ScreenShell({ title, onBack, children }: { title: string; onBack
   }, [onBack]);
   return (
     <KeyboardAvoidingView behavior="padding" style={s.root}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={s.header} hitSlop={8}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        onPress={() => {
+          selection();
+          onBack();
+        }}
+        style={({ pressed }) => [s.header, pressed && { opacity: 0.7 }]}
+        hitSlop={8}
+      >
         <Icon name="chevron-left" size={22} />
         <Text style={s.headerText}>{title}</Text>
       </Pressable>
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {children}
+        <FadeInView duration={220} offsetY={8}>
+          {children}
+        </FadeInView>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -52,11 +65,23 @@ export function ScreenShell({ title, onBack, children }: { title: string; onBack
 export function Segmented<T extends string>({ options, value, onChange }: { options: ReadonlyArray<{ key: T; label: string }>; value: T; onChange: (v: T) => void }) {
   return (
     <View style={s.segmented}>
-      {options.map((o) => (
-        <Pressable key={o.key} accessibilityRole="button" accessibilityState={{ selected: o.key === value }} onPress={() => onChange(o.key)} style={[s.segment, o.key === value && { backgroundColor: colors.accent }]}>
-          <Text style={[s.segmentText, o.key === value && { color: colors.accentText }]}>{o.label}</Text>
-        </Pressable>
-      ))}
+      {options.map((o) => {
+        const active = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              if (!active) selection();
+              onChange(o.key);
+            }}
+            style={[s.segment, active && { backgroundColor: colors.accent }]}
+          >
+            <Text style={[s.segmentText, active && { color: colors.accentText }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

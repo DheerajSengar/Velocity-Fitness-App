@@ -12,8 +12,9 @@ import { estimateLiveArea } from './liveArea';
 import { gpsQuality } from './liveTrack';
 import { useTracking, type TrackingState } from './useTracking';
 import { dayPart } from '../community/format';
+import { AnimatedSlideSheet, FadeInView, PulseDot } from '../../shared/ui/animations';
 import { Avatar } from '../../shared/ui/components';
-import { success } from '../../shared/ui/haptics';
+import { selection, success, tap, warning } from '../../shared/ui/haptics';
 import { AreaReadout, Chevron, Chip, HoldButton, PauseIcon, PillButton, PlayIcon, RoundButton, Stat, TargetIcon } from '../../shared/ui/primitives';
 import { ABOVE_TABS, colors, fonts, insets } from '../../shared/ui/theme';
 
@@ -132,16 +133,35 @@ export function PlayScreen({ onOpenProfile, onBusyChange, onShare }: Props) {
           </Sheet>
         )}
         {state.phase === 'idle' && (
-          <View style={styles.startRow}>
+          <FadeInView duration={200} offsetY={10} style={styles.startRow}>
             <PillButton label={`Start ${VERB[activity].toLowerCase()}`} haptic="heavy" onPress={() => void start()} flex style={styles.startBtn} />
-          </View>
+          </FadeInView>
         )}
         {state.phase === 'tracking' && <ActiveSheet state={state} onPause={() => void actions.pause()} />}
         {state.phase === 'paused' && (
-          <ActiveSheet state={state} paused onResume={() => void actions.resume()} onFinish={() => void actions.stop()} />
+          <ActiveSheet
+            state={state}
+            paused
+            onResume={() => {
+              tap('medium');
+              void actions.resume();
+            }}
+            onFinish={() => void actions.stop()}
+          />
         )}
         {state.phase === 'interrupted' && (
-          <InterruptedSheet state={state} onResume={() => void actions.resume()} onFinish={() => void actions.stop()} onDiscard={() => void actions.discard()} />
+          <InterruptedSheet
+            state={state}
+            onResume={() => {
+              tap('medium');
+              void actions.resume();
+            }}
+            onFinish={() => void actions.stop()}
+            onDiscard={() => {
+              warning();
+              void actions.discard();
+            }}
+          />
         )}
         {state.phase === 'finished' && state.session && <SummarySheet state={state} points={state.finishedPoints} onDone={actions.dismissSummary} onShare={() => onShare(state.session!.id)} onHeight={setSheetHeight} />}
       </View>
@@ -219,20 +239,24 @@ function TopBar(props: { activity: ActivityType; locked: boolean; onActivity: (a
       <Pressable
         accessibilityRole="button"
         disabled={props.locked}
-        onPress={() => setOpen((o) => !o)}
+        onPress={() => {
+          selection();
+          setOpen((o) => !o);
+        }}
         style={styles.activityPill}
       >
         <Text style={styles.activityText}>{label}</Text>
-        {!props.locked && <Chevron />}
+        {!props.locked && <Chevron direction={open ? 'up' : 'down'} />}
       </Pressable>
       </View>
       {open && !props.locked && (
-        <View style={styles.dropdown}>
+        <FadeInView duration={160} offsetY={-6} style={styles.dropdown}>
           {ACTIVITIES.map((a) => (
             <Pressable
               key={a.key}
               accessibilityRole="button"
               onPress={() => {
+                selection();
                 props.onActivity(a.key);
                 setOpen(false);
               }}
@@ -241,7 +265,7 @@ function TopBar(props: { activity: ActivityType; locked: boolean; onActivity: (a
               <Text style={[styles.dropdownText, a.key === props.activity && { color: colors.accentLight }]}>{a.label}</Text>
             </Pressable>
           ))}
-        </View>
+        </FadeInView>
       )}
     </View>
   );
@@ -253,10 +277,11 @@ function GpsBadge({ state }: { state: TrackingState }) {
   const q = state.quality;
   const text = q === 'searching' ? 'GPS…' : q === 'poor' ? 'GPS WEAK' : 'GPS';
   const tone = q === 'good' || q === 'fair' ? 'green' : 'orange';
+  const dotColor = tone === 'green' ? colors.accentLight : colors.orange;
   return (
-    <View style={styles.gps}>
-      <Chip text={text} tone={tone} />
-    </View>
+    <FadeInView duration={200} offsetY={-4} style={styles.gps}>
+      <Chip text={text} tone={tone} icon={<PulseDot color={dotColor} active={state.phase === 'tracking'} />} />
+    </FadeInView>
   );
 }
 
@@ -269,18 +294,18 @@ function Messages({ state }: { state: TrackingState }) {
   }
   if (items.length === 0) return null;
   return (
-    <View style={styles.messages}>
+    <FadeInView duration={180} offsetY={6} style={styles.messages}>
       {items.map((i) => (
         <View key={i.key} style={[styles.message, i.tone === 'error' ? { backgroundColor: '#3A1212' } : { backgroundColor: '#3A2A10' }]}>
           <Text style={[styles.messageText, { color: i.tone === 'error' ? '#FF9A9A' : colors.orange }]}>{items.length ? i.text : ''}</Text>
         </View>
       ))}
-    </View>
+    </FadeInView>
   );
 }
 
 function Sheet({ children }: { children: React.ReactNode }) {
-  return <View style={styles.sheet}>{children}</View>;
+  return <AnimatedSlideSheet style={styles.sheet}>{children}</AnimatedSlideSheet>;
 }
 
 /* ---------------- sheets ---------------- */
@@ -294,7 +319,11 @@ function ActiveSheet(props: { state: TrackingState; paused?: boolean; onPause?: 
   return (
     <Sheet>
       <AreaReadout areaM2={state.area.areaM2} />
-      <Chip text={moving ? 'MOVING' : START_PROMPT[activity]} tone="blue" />
+      <Chip
+        text={moving ? 'MOVING' : START_PROMPT[activity]}
+        tone="blue"
+        icon={moving && !props.paused ? <PulseDot color={colors.blueText} active /> : undefined}
+      />
       {props.paused && <View style={styles.pausedBanner}><PauseIcon color={colors.orangeText} size={11} /><Text style={styles.pausedText}>PAUSED</Text></View>}
       <View style={styles.statsRow}>
         <Stat label="Distance" value={distanceValue(state.live.distanceM, units)} unit={distanceUnit(units)} />
@@ -345,7 +374,8 @@ function SummarySheet(props: { state: TrackingState; points: readonly GpsPoint[]
   const units = useSettings().settings.units;
   const avg = state.elapsedS > 0 ? speedValue(v.stats.distanceM / state.elapsedS, units) : '0.0';
   return (
-    <View style={[styles.sheet, { maxHeight }]} onLayout={(e) => props.onHeight(Math.round(e.nativeEvent.layout.height))}>
+    <AnimatedSlideSheet style={[styles.sheet, { maxHeight }]} >
+      <View onLayout={(e) => props.onHeight(Math.round(e.nativeEvent.layout.height))} style={{ flexShrink: 1, gap: 16 }}>
       <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 6 }}>
         <AreaReadout areaM2={area.areaM2} small />
         <Text style={styles.title}>
@@ -379,7 +409,8 @@ function SummarySheet(props: { state: TrackingState; points: readonly GpsPoint[]
         <PillButton flex tone="muted" label="Done" onPress={props.onDone} />
         <PillButton flex label={analysis.eligibleForCapture ? 'Share and claim' : 'Share'} disabled={v.status === 'invalid' || v.status === 'suspicious'} onPress={props.onShare} />
       </View>
-    </View>
+      </View>
+    </AnimatedSlideSheet>
   );
 }
 

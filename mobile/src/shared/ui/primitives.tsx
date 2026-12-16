@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { startHoldTicks, success, tap } from './haptics';
+import { ScalePressable } from './animations';
+import { startHoldTicks, success, type HapticKind } from './haptics';
 import type { TickStrength } from './holdTicks';
 import { colors, fonts } from './theme';
 
@@ -59,11 +60,11 @@ export function Chevron({ direction = 'down', color = colors.text, size = 7 }: {
 
 /* ---------- controls ---------- */
 
-export function RoundButton({ children, onPress, label }: { children: ReactNode; onPress: () => void; label: string }) {
+export function RoundButton({ children, onPress, label, haptic = 'selection' }: { children: ReactNode; onPress: () => void; label: string; haptic?: HapticKind }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.round, pressed && s.pressed]}>
+    <ScalePressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} haptic={haptic} scaleTo={0.92} style={s.round}>
       {children}
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -75,18 +76,18 @@ export function PillButton(props: { label: string; onPress: () => void; tone?: P
   const bg = tone === 'accent' ? colors.accent : tone === 'muted' ? colors.muted : tone === 'danger' ? colors.danger : 'transparent';
   const fg = tone === 'accent' ? colors.accentText : tone === 'danger' ? colors.accentText : colors.mutedText;
   return (
-    <Pressable
+    <ScalePressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !!props.disabled }}
       disabled={props.disabled}
-      onPressIn={() => props.haptic && tap(props.haptic)}
+      haptic={props.haptic}
       onPress={props.onPress}
-      style={({ pressed }) => [
+      scaleTo={0.97}
+      style={[
         s.pill,
         { backgroundColor: bg },
         tone === 'ghost' && { borderWidth: 1, borderColor: colors.border },
         props.flex && { flex: 1 },
-        pressed && s.pressed,
         props.disabled && { opacity: 0.45 },
         props.style,
       ]}
@@ -95,7 +96,7 @@ export function PillButton(props: { label: string; onPress: () => void; tone?: P
       <Text style={[s.pillText, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit>
         {props.label}
       </Text>
-    </Pressable>
+    </ScalePressable>
   );
 }
 

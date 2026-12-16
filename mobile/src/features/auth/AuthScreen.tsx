@@ -4,7 +4,9 @@ import { emailProblem, normalizeEmail, passwordProblem } from './validate';
 import { sanitizeName } from '../profile/profileLogic';
 import { useSettings } from '../profile/settings';
 import { downloadPhoto, messageOf, socialApi } from '../community/runtime';
+import { FadeInView } from '../../shared/ui/animations';
 import { Icon, Segmented } from '../../shared/ui/components';
+import { error as errorHaptic, success } from '../../shared/ui/haptics';
 import { PillButton } from '../../shared/ui/primitives';
 import { colors, fonts, insets } from '../../shared/ui/theme';
 
@@ -46,6 +48,7 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
     setTried(true);
     setError(null);
     if (invalid) {
+      errorHaptic();
       return;
     }
     setBusy(true);
@@ -58,8 +61,10 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
       const photo = !creating ? (photoUrl ? await downloadPhoto(photoUrl) : null) : undefined;
       await update({ name: account.user.name, ...(photo !== undefined && { photo }) });
       if (!creating) await socialApi.markPhotoSynced();
+      success();
       onDone();
     } catch (e) {
+      errorHaptic();
       setError(messageOf(e));
       setBusy(false);
     }
@@ -68,7 +73,8 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
   return (
     <KeyboardAvoidingView behavior="padding" style={s.root}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={s.brand}>
+        <FadeInView duration={260} offsetY={12}>
+          <View style={s.brand}>
           <View style={s.logo}>
             <Icon name="navigation" size={34} color={colors.accentText} />
           </View>
@@ -149,6 +155,7 @@ export function AuthScreen({ onDone }: { onDone: () => void }) {
         </Pressable>
 
         <Text style={s.fine}>Your name and photo are visible to everyone in the Community tab. Routes you do not share stay on your phone.</Text>
+        </FadeInView>
       </ScrollView>
     </KeyboardAvoidingView>
   );

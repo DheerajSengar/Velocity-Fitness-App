@@ -18,6 +18,7 @@ import { FaqScreen } from './src/features/profile/screens/FaqScreen';
 import { ProfileStatsScreen } from './src/features/profile/screens/ProfileStatsScreen';
 import { SettingsScreen } from './src/features/profile/screens/SettingsScreen';
 import { socialApi } from './src/features/community/runtime';
+import { FadeInView } from './src/shared/ui/animations';
 import { TabBar, type Tab } from './src/shared/ui/TabBar';
 import { colors } from './src/shared/ui/theme';
 
@@ -93,7 +94,7 @@ function Shell() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="light" />
-      <View style={{ flex: 1 }}>
+      <FadeInView key={screen} duration={180} offsetY={4} style={{ flex: 1 }}>
         {screen === 'play' && <PlayScreen onOpenProfile={toSettings} onBusyChange={setBusy} onShare={(id) => share(id, 'play')} />}
         {screen === 'routes' && <RoutesScreen onBack={toPlay} onOpenCommunity={toCommunity} onShare={(id) => share(id, 'routes')} />}
         {screen === 'community' && <CommunityScreen onBack={toPlay} onShare={() => share(null, 'community')} />}
@@ -104,7 +105,7 @@ function Shell() {
         {screen === 'viewProfile' && <ProfileStatsScreen onBack={toSettings} onEdit={() => setScreen('editProfile')} />}
         {screen === 'editProfile' && <EditProfileScreen onBack={toSettings} />}
         {screen === 'faq' && <FaqScreen onBack={toSettings} />}
-      </View>
+      </FadeInView>
       {isTab(screen) && !(screen === 'play' && busy) && <TabBar active={screen} onChange={setScreen} />}
     </View>
   );

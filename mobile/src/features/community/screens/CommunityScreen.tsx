@@ -8,7 +8,9 @@ import { messageOf, socialApi } from '../runtime';
 import { usePolling } from '../usePolling';
 import { WriteGuard } from '../writeGuard';
 import { ActionSheet } from '../../../shared/ui/ActionSheet';
+import { FadeInView, ScalePressable } from '../../../shared/ui/animations';
 import { Icon, Segmented } from '../../../shared/ui/components';
+import { selection } from '../../../shared/ui/haptics';
 import { PillButton } from '../../../shared/ui/primitives';
 import { colors, fonts, insets } from '../../../shared/ui/theme';
 import { EditPostScreen } from './EditPostScreen';
@@ -142,6 +144,7 @@ export function CommunityScreen({ onBack, onShare }: { onBack: () => void; onSha
   }, LIVE_MS);
 
   const showFresh = () => {
+    selection();
     list.current?.scrollToOffset({ offset: 0, animated: true });
     void refresh();
   };
@@ -191,24 +194,28 @@ export function CommunityScreen({ onBack, onShare }: { onBack: () => void; onSha
     <View style={s.root}>
       <View style={s.header}>
         <Text style={s.title}>Community</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Share an activity" onPress={onShare} style={({ pressed }) => [s.share, pressed && { opacity: 0.8 }]}>
+        <ScalePressable accessibilityRole="button" accessibilityLabel="Share an activity" haptic="selection" scaleTo={0.94} onPress={onShare} style={s.share}>
           <Icon name="plus" size={18} color={colors.accentText} />
           <Text style={s.shareText}>Share</Text>
-        </Pressable>
+        </ScalePressable>
       </View>
       <View style={s.scope}>
         <Segmented options={[{ key: 'all', label: 'Everyone' }, { key: 'mine', label: 'My posts' }]} value={scope} onChange={setScope} />
       </View>
       {fresh > 0 && (
-        <Pressable accessibilityRole="button" onPress={showFresh} style={s.fresh}>
-          <Icon name="arrow-up" size={14} color={colors.accentText} />
-          <Text style={s.freshText}>{fresh === 1 ? '1 new post' : `${fresh} new posts`}</Text>
-        </Pressable>
+        <FadeInView duration={180} offsetY={-8} style={s.freshWrap}>
+          <ScalePressable accessibilityRole="button" onPress={showFresh} scaleTo={0.95} style={s.fresh}>
+            <Icon name="arrow-up" size={14} color={colors.accentText} />
+            <Text style={s.freshText}>{fresh === 1 ? '1 new post' : `${fresh} new posts`}</Text>
+          </ScalePressable>
+        </FadeInView>
       )}
       {error && posts && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={() => setError(null)} style={s.banner}>
-          <Text style={s.bannerText}>{error}</Text>
-        </Pressable>
+        <FadeInView duration={180} offsetY={-4}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={() => setError(null)} style={s.banner}>
+            <Text style={s.bannerText}>{error}</Text>
+          </Pressable>
+        </FadeInView>
       )}
       <FlatList
         ref={list}
@@ -288,7 +295,8 @@ const s = StyleSheet.create({
   shareText: { color: colors.accentText, fontFamily: fonts.semibold, fontSize: 14 },
   scope: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 12 },
   list: { flexGrow: 1, gap: 14, paddingBottom: 20 },
-  fresh: { position: 'absolute', top: insets.top + 118, alignSelf: 'center', zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.accent, elevation: 4 },
+  freshWrap: { position: 'absolute', top: insets.top + 118, alignSelf: 'center', zIndex: 2 },
+  fresh: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.accent, elevation: 4 },
   freshText: { color: colors.accentText, fontFamily: fonts.semibold, fontSize: 13 },
   banner: { marginHorizontal: 16, marginBottom: 10, borderRadius: 12, padding: 10, backgroundColor: '#3A2A10' },
   bannerText: { color: colors.orange, fontFamily: fonts.regular, fontSize: 12 },

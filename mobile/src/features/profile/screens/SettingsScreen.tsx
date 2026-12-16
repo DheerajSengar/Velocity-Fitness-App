@@ -6,7 +6,9 @@ import { getTrackingService } from '../../tracking/runtime';
 import { readActivityRecognition, readPermissions } from '../../tracking/permissions';
 import type { PermissionSnapshot } from '../../tracking/trackingMode';
 import { useSettings } from '../settings';
+import { FadeInView } from '../../../shared/ui/animations';
 import { Avatar, Icon, ScreenShell, Segmented, type IconName } from '../../../shared/ui/components';
+import { selection } from '../../../shared/ui/haptics';
 import { HoldButton } from '../../../shared/ui/primitives';
 import { colors, fonts } from '../../../shared/ui/theme';
 
@@ -35,6 +37,7 @@ export function SettingsScreen({ onBack, onEditProfile, onViewProfile, onFaq }: 
     ]);
 
   const toggle = (s: Section) => {
+    selection();
     LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity'));
     setOpen((o) => (o === s ? null : s));
   };
@@ -103,9 +106,11 @@ export function SettingsScreen({ onBack, onEditProfile, onViewProfile, onFaq }: 
         </Pressable>
       </ScreenShell>
       {notice && (
-        <View style={s.toast} pointerEvents="none">
-          <Text style={s.toastText}>{notice}</Text>
-        </View>
+        <FadeInView duration={180} offsetY={10} style={s.toastWrap}>
+          <View style={s.toast} pointerEvents="none">
+            <Text style={s.toastText}>{notice}</Text>
+          </View>
+        </FadeInView>
       )}
     </View>
   );
@@ -167,7 +172,11 @@ function Row(props: { icon: IconName; label: string; kind: 'go' | 'expand'; onPr
         <Text style={s.rowLabel}>{props.label}</Text>
         <Icon name={props.kind === 'go' ? 'chevron-right' : props.open ? 'minus' : 'plus'} size={20} color={colors.mutedText} />
       </Pressable>
-      {props.open && props.children && <View style={s.rowBody}>{props.children}</View>}
+      {props.open && props.children && (
+        <FadeInView duration={180} offsetY={-4} style={s.rowBody}>
+          {props.children}
+        </FadeInView>
+      )}
     </View>
   );
 }
@@ -194,6 +203,7 @@ const s = StyleSheet.create({
   linkBtnText: { color: colors.accentLight, fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1 },
   signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 28, marginBottom: 12, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.border },
   signOutText: { color: colors.danger, fontFamily: fonts.semibold, fontSize: 14 },
-  toast: { position: 'absolute', left: 20, right: 20, bottom: 36, backgroundColor: colors.panel, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14 },
+  toastWrap: { position: 'absolute', left: 20, right: 20, bottom: 36 },
+  toast: { backgroundColor: colors.panel, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14 },
   toastText: { color: colors.text, fontFamily: fonts.medium, fontSize: 13, textAlign: 'center' },
 });

@@ -13,6 +13,7 @@ import { distanceUnit, distanceValue, speedUnit, speedValue } from '../profile/p
 import { useSettings } from '../profile/settings';
 import { useRoutes } from './useRoutes';
 import { dayPart, fmtDuration } from '../community/format';
+import { selection, success } from '../../shared/ui/haptics';
 import { Chevron, Chip, HoldButton, PillButton, RoundButton, Stat, TargetIcon } from '../../shared/ui/primitives';
 import { ABOVE_TABS, colors, fonts, insets } from '../../shared/ui/theme';
 
@@ -192,9 +193,11 @@ export function RoutesScreen({ onBack, onOpenCommunity, onShare }: { onBack: () 
       return;
     }
     setAutoStart(center);
+    success();
   };
 
   const startManual = () => {
+    selection();
     setMode('manual');
     setManualPoints([]);
     setSelectedId(null);
@@ -218,6 +221,7 @@ export function RoutesScreen({ onBack, onOpenCommunity, onShare }: { onBack: () 
           onPress={(e) => {
             if (mode !== 'manual' || e.geometry.type !== 'Point') return;
             const [lng, lat] = e.geometry.coordinates as [number, number];
+            selection();
             setManualPoints((p) => [...p, [lng, lat]]);
           }}
           onMapIdle={({ properties: { bounds } }) => world.onViewChanged([bounds.sw[0]!, bounds.sw[1]!, bounds.ne[0]!, bounds.ne[1]!])}
@@ -284,21 +288,45 @@ export function RoutesScreen({ onBack, onOpenCommunity, onShare }: { onBack: () 
 
       {/* top bar */}
       <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" onPress={mode === 'browse' ? onBack : () => setMode('browse')} style={styles.backBtn}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            selection();
+            if (mode === 'browse') onBack();
+            else setMode('browse');
+          }}
+          style={styles.backBtn}
+        >
           <Chevron direction="left" />
           <Text style={styles.backText}>BACK</Text>
         </Pressable>
         <View style={[styles.tab, styles.tabOn]}>
           <Text style={[styles.tabText, { color: colors.accentLight }]}>My Routes</Text>
         </View>
-        <Pressable accessibilityRole="button" onPress={onOpenCommunity} style={styles.tab}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            selection();
+            onOpenCommunity();
+          }}
+          style={styles.tab}
+        >
           <Text style={styles.tabText}>Shared</Text>
         </Pressable>
       </View>
       {!planning && (
         <View style={styles.filters}>
           {FILTERS.map((f) => (
-            <Pressable key={f.key} accessibilityRole="button" onPress={() => { setFilter(f.key); setSelectedId(null); }} style={[styles.filter, filter === f.key && styles.filterOn]}>
+            <Pressable
+              key={f.key}
+              accessibilityRole="button"
+              onPress={() => {
+                selection();
+                setFilter(f.key);
+                setSelectedId(null);
+              }}
+              style={[styles.filter, filter === f.key && styles.filterOn]}
+            >
               <Text style={[styles.filterText, filter === f.key && { color: colors.accentText }]}>{f.label}</Text>
             </Pressable>
           ))}

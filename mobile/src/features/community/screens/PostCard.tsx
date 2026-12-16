@@ -5,6 +5,8 @@ import type { Post } from '../api';
 import { ACTIVITY_NOUN, fmtArea, fmtDuration, shareText, timeAgo } from '../format';
 import { socialApi } from '../runtime';
 import { Avatar, Icon, type IconName } from '../../../shared/ui/components';
+import { FadeInView, ScalePressable } from '../../../shared/ui/animations';
+import { selection, tap, type HapticKind } from '../../../shared/ui/haptics';
 import { Chip } from '../../../shared/ui/primitives';
 import { colors, fonts } from '../../../shared/ui/theme';
 import { RouteImage } from './RouteImage';
@@ -29,10 +31,11 @@ export const PostCard = memo(function PostCard({ post, units, now, onLike, onOpe
   const taken = fmtArea(post.takenFromOthersM2);
   const open = onOpen && (() => onOpen(post));
   const share = () => {
+    selection();
     Share.share({ message: shareText(post, units) }).catch(() => undefined);
   };
   return (
-    <View style={s.card}>
+    <FadeInView duration={220} offsetY={8} style={s.card}>
       <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : undefined} accessibilityLabel={`${post.title} by ${post.user.name}`} style={s.body}>
         <View style={s.header}>
           <Avatar name={post.user.name} photo={socialApi.photoUrl(post.user)} size={40} />
@@ -45,7 +48,16 @@ export const PostCard = memo(function PostCard({ post, units, now, onLike, onOpe
             <Text style={s.meta}>{ACTIVITY_NOUN[post.activity]} · {timeAgo(post.createdAt, now)}{post.edited ? ' · Edited' : ''}</Text>
           </View>
           {post.mine && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Edit or delete post" onPress={() => onMenu(post)} hitSlop={10} style={({ pressed }) => [s.more, pressed && { opacity: 0.6 }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit or delete post"
+              onPress={() => {
+                selection();
+                onMenu(post);
+              }}
+              hitSlop={10}
+              style={({ pressed }) => [s.more, pressed && { opacity: 0.6 }]}
+            >
               <Icon name="more-horizontal" size={20} color={colors.mutedText} />
             </Pressable>
           )}
@@ -72,31 +84,44 @@ export const PostCard = memo(function PostCard({ post, units, now, onLike, onOpe
         )}
       </Pressable>
       <View style={s.actions}>
-        <Action icon="thumbs-up" label={post.likedByMe ? 'Liked' : 'Like'} count={post.likeCount} selected={post.likedByMe} hint={post.likedByMe ? 'Take back your like' : 'Like this post'} onPress={() => onLike(post)} />
-        <Action icon="message-circle" label="Comment" count={post.commentCount} hint="Comment on this post" onPress={() => onComment(post)} />
-        <Action icon="share-2" label="Share" hint="Send this post with another app" onPress={share} />
+        <Action
+          icon="thumbs-up"
+          label={post.likedByMe ? 'Liked' : 'Like'}
+          count={post.likeCount}
+          selected={post.likedByMe}
+          haptic={post.likedByMe ? 'selection' : 'light'}
+          hint={post.likedByMe ? 'Take back your like' : 'Like this post'}
+          onPress={() => onLike(post)}
+        />
+        <Action icon="message-circle" label="Comment" count={post.commentCount} haptic="selection" hint="Comment on this post" onPress={() => onComment(post)} />
+        <Action icon="share-2" label="Share" haptic="selection" hint="Send this post with another app" onPress={share} />
       </View>
-    </View>
+    </FadeInView>
   );
 });
 
-function Action(props: { icon: IconName; label: string; count?: number; selected?: boolean; hint: string; onPress: () => void }) {
+function Action(props: { icon: IconName; label: string; count?: number; selected?: boolean; haptic?: HapticKind; hint: string; onPress: () => void }) {
   const color = props.selected ? colors.accentLight : colors.mutedText;
   return (
-    <Pressable
+    <ScalePressable
       accessibilityRole="button"
       accessibilityLabel={props.count ? `${props.label}, ${props.count}` : props.label}
       accessibilityHint={props.hint}
       accessibilityState={{ selected: !!props.selected }}
-      onPress={props.onPress}
-      style={({ pressed }) => [s.action, pressed && { opacity: 0.6 }]}
+      haptic={props.haptic}
+      scaleTo={0.94}
+      onPress={() => {
+        if (!props.haptic) tap('light');
+        props.onPress();
+      }}
+      style={s.action}
     >
       <Icon name={props.icon} size={18} color={color} />
       <Text style={[s.actionText, { color }]} numberOfLines={1}>
         {props.label}
         {props.count ? ` · ${props.count}` : ''}
       </Text>
-    </Pressable>
+    </ScalePressable>
   );
 }
 

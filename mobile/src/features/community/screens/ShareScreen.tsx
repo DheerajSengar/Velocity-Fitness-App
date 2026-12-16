@@ -10,6 +10,7 @@ import { ACTIVITY_NOUN, dayPart, fmtArea, fmtDuration, timeAgo } from '../format
 import { messageOf, socialApi } from '../runtime';
 import { getTrackingService } from '../../tracking/runtime';
 import { ScreenShell } from '../../../shared/ui/components';
+import { error as errorHaptic, selection, success } from '../../../shared/ui/haptics';
 import { Chip, PillButton, Stat } from '../../../shared/ui/primitives';
 import { colors, fonts } from '../../../shared/ui/theme';
 import { PostFields } from './PostFields';
@@ -77,12 +78,14 @@ function ShareForm({ route, onBack, onShared }: { route: RouteSummary; onBack: (
         points,
       });
       if (created) {
+        success();
         onShared();
         return;
       }
       setAlready(true);
       setMessage('You already shared this activity. To change it, open your post in Community and tap the three dots.');
     } catch (e) {
+      errorHaptic();
       setMessage(messageOf(e));
     }
     setBusy(false);
@@ -112,7 +115,16 @@ function ShareForm({ route, onBack, onShared }: { route: RouteSummary; onBack: (
               {route.loops.length > 0 ? 'Shows only the outline of your loop, without where you started.' : 'Leaves out everything within 100 m of where you started and finished.'}
             </Text>
           </View>
-          <Switch accessibilityLabel="Hide start and finish" value={hideEnds} onValueChange={setHideEnds} trackColor={{ false: colors.muted, true: colors.accent }} thumbColor="#FFFFFF" />
+          <Switch
+            accessibilityLabel="Hide start and finish"
+            value={hideEnds}
+            onValueChange={(v) => {
+              selection();
+              setHideEnds(v);
+            }}
+            trackColor={{ false: colors.muted, true: colors.accent }}
+            thumbColor="#FFFFFF"
+          />
         </View>
         {message && <Text style={[s.note, { color: colors.orange }]}>{message}</Text>}
         {already ? (

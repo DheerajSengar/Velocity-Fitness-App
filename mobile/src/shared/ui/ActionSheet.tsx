@@ -1,5 +1,7 @@
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AnimatedSlideSheet } from './animations';
 import { Icon, type IconName } from './components';
+import { selection, warning } from './haptics';
 import { colors, fonts, insets } from './theme';
 
 export interface SheetAction {
@@ -12,6 +14,8 @@ export interface SheetAction {
 /** Menu that comes up from the bottom. Closes when an action is chosen, on Back, and on a tap outside it. */
 export function ActionSheet({ visible, title, actions, onClose }: { visible: boolean; title: string; actions: readonly SheetAction[]; onClose: () => void }) {
   const choose = (a: SheetAction) => {
+    if (a.danger) warning();
+    else selection();
     onClose();
     // iOS cannot show the gallery or an alert while this menu is still closing.
     if (Platform.OS === 'ios') setTimeout(a.onPress, 400);
@@ -21,7 +25,7 @@ export function ActionSheet({ visible, title, actions, onClose }: { visible: boo
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={s.root}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={onClose} style={[StyleSheet.absoluteFill, s.backdrop]} />
-        <View style={s.sheet}>
+        <AnimatedSlideSheet visible={visible} style={s.sheet}>
           <View style={s.grip} />
           <Text style={s.title}>{title}</Text>
           {actions.map((a) => (
@@ -30,10 +34,10 @@ export function ActionSheet({ visible, title, actions, onClose }: { visible: boo
               <Text style={[s.label, a.danger && { color: colors.danger }]}>{a.label}</Text>
             </Pressable>
           ))}
-          <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => [s.cancel, pressed && { opacity: 0.7 }]}>
+          <Pressable accessibilityRole="button" onPress={() => { selection(); onClose(); }} style={({ pressed }) => [s.cancel, pressed && { opacity: 0.7 }]}>
             <Text style={s.cancelText}>Cancel</Text>
           </Pressable>
-        </View>
+        </AnimatedSlideSheet>
       </View>
     </Modal>
   );
