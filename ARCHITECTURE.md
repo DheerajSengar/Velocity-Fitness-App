@@ -34,6 +34,8 @@ Fitness Game/
 │       ├── dev/                        # Local dev runner & seed scripts
 │       ├── shared/
 │       │   ├── errors.ts               # Typed HTTP error classes
+│       │   ├── observability.ts        # Structured JSON logger, X-Request-Id middleware, Prometheus metrics
+│       │   ├── observability.test.ts   # Unit tests for logger and metrics
 │       │   └── db/socialCollections.ts # MongoDB collections for social/auth
 │       └── modules/
 │           ├── auth/                   # Password hashing & JWT/token management
@@ -47,6 +49,9 @@ Fitness Game/
     └── src/
         ├── shared/
         │   ├── config/env.ts           # Mapbox & API URL env validation
+        │   ├── observability/
+        │   │   ├── telemetry.ts        # Client-side event ring buffer & global JS error capture
+        │   │   └── telemetry.test.ts   # Unit tests for mobile telemetry
         │   └── ui/
         │       ├── theme.ts            # Dark palette, Inter font families, safe-area insets
         │       ├── haptics.ts          # expo-haptics wrappers (tap, selection, success, warning, error, hold ticks)
@@ -148,6 +153,7 @@ flowchart LR
 | Feature / Concern | Primary Files |
 | :--- | :--- |
 | **App Shell & Navigation** | `mobile/App.tsx`, `mobile/src/shared/ui/TabBar.tsx` |
+| **Observability & Telemetry** | `backend/src/shared/observability.ts`, `backend/src/app.ts`, `mobile/src/shared/observability/telemetry.ts` |
 | **Theme, Animations & Haptics** | `mobile/src/shared/ui/theme.ts`, `mobile/src/shared/ui/animations.tsx`, `mobile/src/shared/ui/haptics.ts`, `mobile/src/shared/ui/primitives.tsx`, `mobile/src/shared/ui/components.tsx`, `mobile/src/shared/ui/ActionSheet.tsx` |
 | **Authentication** | `mobile/src/features/auth/AuthScreen.tsx`, `mobile/src/features/auth/validate.ts` |
 | **Live Tracking & Play Map** | `mobile/src/features/tracking/PlayScreen.tsx`, `mobile/src/features/tracking/useTracking.ts`, `mobile/src/features/tracking/trackingService.ts` |

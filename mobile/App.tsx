@@ -18,6 +18,7 @@ import { FaqScreen } from './src/features/profile/screens/FaqScreen';
 import { ProfileStatsScreen } from './src/features/profile/screens/ProfileStatsScreen';
 import { SettingsScreen } from './src/features/profile/screens/SettingsScreen';
 import { socialApi } from './src/features/community/runtime';
+import { installGlobalErrorCapture, recordEvent } from './src/shared/observability/telemetry';
 import { FadeInView } from './src/shared/ui/animations';
 import { TabBar, type Tab } from './src/shared/ui/TabBar';
 import { colors } from './src/shared/ui/theme';
@@ -47,6 +48,14 @@ function Shell() {
   const [sharing, setSharing] = useState<{ sessionId: string | null; from: Tab }>({ sessionId: null, from: 'community' });
   /** Recording, paused or reading a summary: the tab bar is hidden so a stray tap cannot leave it. */
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    return installGlobalErrorCapture();
+  }, []);
+
+  useEffect(() => {
+    recordEvent('screen_view', { screen });
+  }, [screen]);
 
   useEffect(() => {
     let alive = true;
