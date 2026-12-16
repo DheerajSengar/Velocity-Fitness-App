@@ -56,6 +56,7 @@ export function ScalePressable({
   onPressIn,
   onPressOut,
   style,
+  containerStyle,
   disabled,
   ...rest
 }: Omit<PressableProps, 'style'> & {
@@ -63,6 +64,7 @@ export function ScalePressable({
   scaleTo?: number;
   haptic?: HapticKind;
   style?: StyleProp<ViewStyle>;
+  containerStyle?: StyleProp<ViewStyle>;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
 
@@ -79,6 +81,7 @@ export function ScalePressable({
     <Pressable
       {...rest}
       disabled={disabled}
+      style={containerStyle}
       onPressIn={(e) => {
         if (!disabled) {
           if (haptic) triggerHaptic(haptic);

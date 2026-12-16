@@ -83,11 +83,11 @@ export function PillButton(props: { label: string; onPress: () => void; tone?: P
       haptic={props.haptic}
       onPress={props.onPress}
       scaleTo={0.97}
+      containerStyle={props.flex ? { flex: 1 } : undefined}
       style={[
         s.pill,
         { backgroundColor: bg },
         tone === 'ghost' && { borderWidth: 1, borderColor: colors.border },
-        props.flex && { flex: 1 },
         props.disabled && { opacity: 0.45 },
         props.style,
       ]}

@@ -133,9 +133,9 @@ export function PlayScreen({ onOpenProfile, onBusyChange, onShare }: Props) {
           </Sheet>
         )}
         {state.phase === 'idle' && (
-          <FadeInView duration={200} offsetY={10} style={styles.startRow}>
+          <View style={styles.startRow}>
             <PillButton label={`Start ${VERB[activity].toLowerCase()}`} haptic="heavy" onPress={() => void start()} flex style={styles.startBtn} />
-          </FadeInView>
+          </View>
         )}
         {state.phase === 'tracking' && <ActiveSheet state={state} onPause={() => void actions.pause()} />}
         {state.phase === 'paused' && (
